@@ -175,7 +175,7 @@ def write_geojson(gdf, path):
 
 def log_mlflow(a, fp, metrics, params, files):
     import mlflow
-    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "file:./mlruns"))
+    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db"))
     mlflow.set_experiment("niseko-change")
     with mlflow.start_run(run_name=f"{a.base}-{a.current}-{fp}"):
         mlflow.set_tags({"git_sha": os.getenv("GITHUB_SHA", "local"), "fingerprint": fp,
@@ -283,17 +283,21 @@ def main():
     for name, obj in [("manifest", manifest), ("metrics", metrics), ("summary", summary)]:
         (OUT / f"{name}.json").write_text(json.dumps(obj, ensure_ascii=False, indent=2))
 
-    # 5) MLflow（預設檔案模式；設 MLFLOW_TRACKING_URI 可改接遠端）
-    log_mlflow(a, fp, {
-        "ap_val": pix["ap"], "auc_val": pix["auc"], "precision_val_px": pix["precision"],
-        "recall_val_px": pix["recall"], "threshold": thr,
-        "patches_rules": len(rules), "patches_ml": len(mlg),
-        "human_precision_rules": h_rules["precision"], "human_precision_ml": h_ml["precision"],
-        "human_matched_ml": h_ml["matched"], "gate_passed": int(g["passed"]),
-    }, {"base": a.base, "current": a.current, "hansen": HANSEN["version"],
-        "n_pos_train": pix["n_pos_train"], "n_neg_train": pix["n_neg_train"],
-        "features": ",".join(ml.FEATURES), "pipeline_version": PIPELINE_VERSION},
-        [ART / "model.txt", ART / "feature_importance.json", OUT / "metrics.json"])
+    # 5) MLflow（預設 SQLite；設 MLFLOW_TRACKING_URI 可改接遠端）。
+    #    追蹤失敗只發警告，不影響偵測結果與部署。
+    try:
+        log_mlflow(a, fp, {
+            "ap_val": pix["ap"], "auc_val": pix["auc"], "precision_val_px": pix["precision"],
+            "recall_val_px": pix["recall"], "threshold": thr,
+            "patches_rules": len(rules), "patches_ml": len(mlg),
+            "human_precision_rules": h_rules["precision"], "human_precision_ml": h_ml["precision"],
+            "human_matched_ml": h_ml["matched"], "gate_passed": int(g["passed"]),
+        }, {"base": a.base, "current": a.current, "hansen": HANSEN["version"],
+            "n_pos_train": pix["n_pos_train"], "n_neg_train": pix["n_neg_train"],
+            "features": ",".join(ml.FEATURES), "pipeline_version": PIPELINE_VERSION},
+            [ART / "model.txt", ART / "feature_importance.json", OUT / "metrics.json"])
+    except Exception as e:  # noqa: BLE001
+        print(f"::warning::MLflow 記錄失敗（不影響結果）：{type(e).__name__}: {e}")
     print(json.dumps({k: metrics[k] for k in ["primary", "gate", "rules", "duration_s"]},
                      ensure_ascii=False, indent=2))
 

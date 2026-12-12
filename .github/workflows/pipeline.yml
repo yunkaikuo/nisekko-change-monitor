@@ -2,17 +2,17 @@ name: pipeline
 
 on:
   schedule:
-    - cron: "0 0 1 * *"   # 1st of each month (UTC)
+    - cron: "0 0 1 * *"
   workflow_dispatch:
     inputs:
       base_year:
-        description: "base year"
+        description: "基準年（Hansen 到 2024，需 <= 2023）"
         default: "2022"
       current_year:
-        description: "reporting year"
+        description: "比較年"
         default: "2026"
       force:
-        description: "Force rebuild"
+        description: "忽略增量檢查，強制重跑"
         type: boolean
         default: false
 
@@ -43,8 +43,8 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install pystac-client
-      - name: Get the previous manifest
-        run: mkdir -p prev && (curl -fsS "$SITE/data/manifest.json" -o prev/manifest.json || echo "No previous manifest")
+      - name: 取得上次部署的 manifest
+        run: mkdir -p prev && (curl -fsS "$SITE/data/manifest.json" -o prev/manifest.json || echo "無上次 manifest")
       - id: chk
         run: python src/check_new.py --base $BASE --current $CURRENT --prev prev/manifest.json ${{ inputs.force && '--force' || '' }}
 
@@ -52,7 +52,7 @@ jobs:
     needs: check
     if: needs.check.outputs.changed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -60,26 +60,30 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Get the previous metrics and history
+      - name: 取得上次的 metrics 與 history
         run: |
           mkdir -p prev
-          curl -fsS "$SITE/data/metrics.json" -o prev/metrics.json || echo "No previous metrics"
-          curl -fsS "$SITE/data/history.json" -o prev/history.json || echo "No previous history"
+          curl -fsS "$SITE/data/metrics.json" -o prev/metrics.json || echo "無上次 metrics"
+          curl -fsS "$SITE/data/history.json" -o prev/history.json || echo "無 history"
       - run: python src/pipeline.py --base $BASE --current $CURRENT
       - run: python src/monitor.py
-      - name: Archive this execution log
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          FP=$(python -c "import json;print(json.load(open('web/data/manifest.json'))['fingerprint'])")
-          gh release create "run-${{ github.run_id }}" \
-            web/data/manifest.json web/data/metrics.json web/data/changes.geojson \
-            --title "run ${{ github.run_id }}" --notes "fingerprint: $FP" --prerelease
-      - name: Open issue when there are alerts
+      - name: 有警示就開 Issue
         if: hashFiles('alerts.md') != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh issue create --title "Warning $(date -u +%F)" --body-file alerts.md
+        run: gh issue create --title "管線警示 $(date -u +%F)" --body-file alerts.md
+      - name: 封存本次執行紀錄（Release）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FILES="web/data/manifest.json web/data/metrics.json web/data/changes_rules.geojson web/data/changes_ml.geojson artifacts/model.txt"
+          if [ -f mlflow.db ]; then
+            tar czf artifacts/mlflow.tar.gz mlflow.db mlruns
+            FILES="$FILES artifacts/mlflow.tar.gz"
+          fi
+          FP=$(python -c "import json;print(json.load(open('web/data/manifest.json'))['fingerprint'])")
+          gh release create "run-${{ github.run_id }}-${{ github.run_attempt }}" $FILES \
+            --title "run ${{ github.run_id }}" --notes "fingerprint: $FP" --prerelease
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web

@@ -11,4 +11,4 @@ planetary-computer
 odc-stac
 lightgbm
 scikit-learn
-mlflow-skinny
+mlflow
