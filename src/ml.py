@@ -59,7 +59,9 @@ def train_eval(X, lossyear, tc, pos_years, domain, cfg=ML_CFG, params=ML_PARAMS)
     H, W, F = X.shape
     # 訓練/驗證範圍必須與預測範圍(domain)一致，指標才有意義
     valid = np.isfinite(X).all(axis=-1) & (tc >= cfg["tc_min"]) & domain
-    pos = valid & np.isin(lossyear, pos_years)
+    # 標籤清理：Hansen 標記損失但 2026 年已長回(NDVI 沒下降)的像素不當正樣本
+    pos = (valid & np.isin(lossyear, pos_years)
+           & (X[..., FEATURES.index("dndvi")] < cfg.get("pos_max_dndvi", -0.1)))
     neg = valid & (lossyear == 0)
 
     blocks = block_ids((H, W), cfg["block_px"])

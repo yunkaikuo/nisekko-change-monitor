@@ -18,7 +18,8 @@ THRESH = {"ndvi_before_min": 0.5, "ndvi_after_max": 0.35,
 HANSEN = {"version": "GFC-2024-v1.12", "last_year": 2024,
           "base_url": "https://storage.googleapis.com/earthenginepartners-hansen/GFC-2024-v1.12"}
 ML_CFG = {"tc_min": 30, "block_px": 250, "val_frac": 0.3,
-          "neg_ratio": 10, "pos_cap": 200000, "seed": 42}
+          "neg_ratio": 10, "pos_cap": 200000, "seed": 42,
+          "pos_max_dndvi": -0.1}  # 標籤清理：正樣本須實際觀察到 NDVI 淨下降
 ML_PARAMS = {"n_estimators": 300, "learning_rate": 0.05, "num_leaves": 31,
              "min_child_samples": 50, "subsample": 0.8, "subsample_freq": 1,
              "colsample_bytree": 0.8, "random_state": 42, "n_jobs": -1, "verbose": -1}
@@ -27,7 +28,7 @@ GATE = {"min_labels": 20, "precision_floor": 0.7, "tolerance": 0.05,
         "count_ratio": [0.3, 3.0]}
 LABEL_MATCH_M = 10  # 人工標籤與斑塊的配對距離(公尺)
 
-PIPELINE_VERSION = "v2-lightgbm"  # 改演算法時手動 +1，會觸發重跑
+PIPELINE_VERSION = "v3-clean-labels"  # 改演算法時手動 +1，會觸發重跑
 
 PARAMS = {"bbox": BBOX, "res": RES, "season": SEASON, "max_cloud": MAX_CLOUD,
           "min_area_m2": MIN_AREA_M2, "keep_classes": KEEP_CLASSES,
