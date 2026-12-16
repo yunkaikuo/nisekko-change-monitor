@@ -128,17 +128,30 @@ def load_labels(path=LABELS):
 
 
 def precision(gdf, labels):
-    """以人工標籤（lon,lat,label；1=真實變化 0=誤報）計算斑塊層級 precision"""
-    if labels is None or len(gdf) == 0:
-        return {"labeled": 0 if labels is None else int(len(labels)), "matched": 0, "precision": None}
+    """以人工標籤（lon,lat,label；1=真實變化 0=誤報）評估斑塊層級品質。
+    precision：該方法的斑塊中，被標為真實變化的比例。
+    pooled_recall：所有標為 1 的點中，落在該方法斑塊內的比例（相對指標，
+    只涵蓋『至少被某個方法抓到並被人工確認』的變化，會高估真實召回率）。"""
+    n_lab = 0 if labels is None else int(len(labels))
+    empty = {"labeled": n_lab, "matched": 0, "precision": None,
+             "positives": 0, "found": 0, "pooled_recall": None}
+    if labels is None:
+        return empty
+    n_pos = int((labels["label"] == 1).sum())
+    empty["positives"] = n_pos
+    if len(gdf) == 0:
+        return empty
     pts = gpd.GeoDataFrame(labels, geometry=gpd.points_from_xy(labels.lon, labels.lat),
                            crs=4326).to_crs(CRS)
     polys = gdf.to_crs(CRS)[["id", "geometry"]]
     j = gpd.sjoin_nearest(pts, polys, how="left", max_distance=LABEL_MATCH_M)
     j = j[~j.index.duplicated()]
     m = j[j["id"].notna()]
-    return {"labeled": int(len(labels)), "matched": int(len(m)),
-            "precision": round(float(m["label"].mean()), 3) if len(m) else None}
+    found = int((m["label"] == 1).sum())
+    return {"labeled": n_lab, "matched": int(len(m)),
+            "precision": round(float(m["label"].mean()), 3) if len(m) else None,
+            "positives": n_pos, "found": found,
+            "pooled_recall": round(found / n_pos, 3) if n_pos else None}
 
 
 def gate(h_rules, h_ml, n_rules, n_ml, pix):
